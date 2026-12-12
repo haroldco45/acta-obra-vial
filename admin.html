@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel del organizador - Acta Obra Vial</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#102a43">
+<link rel="icon" href="/assets/icon-192.png">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>Panel del organizador</h1>
+  <p>Llene los datos de la obra, comparta el enlace y descargue el acta firmada.</p>
+  <span class="contador" id="contador">-</span>
+</header>
+<main>
+  <section class="card" id="loginCard">
+    <label for="pin">PIN del organizador</label>
+    <input type="password" id="pin" inputmode="numeric">
+    <div class="row"><button class="btn btn-primary" id="entrar">Entrar</button></div>
+    <div id="loginMsg"></div>
+  </section>
+
+  <div id="panel" class="hidden">
+    <section class="card">
+      <h2 style="margin-top:0">1. Datos de la obra (encabezado del acta)</h2>
+      <div id="lockMsg"></div>
+      <form id="cfg">
+        <label>Proyecto / Obra *</label><input type="text" name="proyecto" placeholder="Nombre o número del contrato de obra">
+        <label>Contratista / Entidad ejecutora *</label><input type="text" name="contratista">
+        <label>Interventoría (si aplica)</label><input type="text" name="interventoria">
+        <div class="grid2">
+          <div><label>Ciudad / Municipio</label><input type="text" name="ciudad"></div>
+          <div><label>Fecha</label><input type="text" name="fecha" placeholder="12 de diciembre de 2026"></div>
+          <div><label>Hora de inicio</label><input type="text" name="hora" placeholder="9:00 a. m."></div>
+          <div><label>Lugar de reunión</label><input type="text" name="lugar"></div>
+        </div>
+        <h2>Tramo NUEVO (el que no se puede abrir)</h2>
+        <label>Dirección del nuevo tramo *</label><input type="text" name="tramoNuevoDireccion" placeholder="Ej.: Calle 20">
+        <div class="grid2">
+          <div><label>Desde (punto de inicio)</label><input type="text" name="tramoNuevoInicio" placeholder="Ej.: Carrera 8"></div>
+          <div><label>Hasta (punto final)</label><input type="text" name="tramoNuevoFin" placeholder="Ej.: Carrera 12"></div>
+        </div>
+        <h2>Tramo ANTERIOR (el que deben terminar al 100 %)</h2>
+        <label>Dirección del tramo anterior</label><input type="text" name="tramoAnteriorDireccion">
+        <div class="row"><button class="btn btn-primary" type="submit">Guardar datos del acta</button></div>
+        <div id="cfgMsg"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">2. Enlaces para firmar</h2>
+      <label>Afectados (comerciantes, trabajadores, residentes)</label>
+      <div class="linkbox"><input type="text" id="lnkA" readonly><button class="btn btn-sec btn-sm" data-copy="lnkA">Copiar</button></div>
+      <div class="row"><a class="btn btn-oro btn-sm" id="waA" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
+      <label>Representante de la obra / contratista (constancia de recibido)</label>
+      <div class="linkbox"><input type="text" id="lnkC" readonly><button class="btn btn-sec btn-sm" data-copy="lnkC">Copiar</button></div>
+      <div class="row"><a class="btn btn-oro btn-sm" id="waC" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">3. Firmas recibidas</h2>
+      <div class="row"><a class="btn btn-primary" href="/acta.html" target="_blank" style="width:auto">Ver y descargar acta firmada (PDF)</a>
+        <button class="btn btn-sec" id="recargar">Actualizar</button></div>
+      <div style="overflow:auto;margin-top:12px"><table class="tabla" id="tabla"></table></div>
+    </section>
+  </div>
+</main>
+<footer>Hecho por Vibras Positivas HM</footer>
+<script src="/assets/acta.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const F = $("cfg");
+
+async function entrar() {
+  sessionStorageSafe("set", "acta_pin", $("pin").value.trim());
+  try { await api("login", { method: "POST" }); $("loginCard").classList.add("hidden"); $("panel").classList.remove("hidden"); cargar(); }
+  catch (e) { sessionStorageSafe("del", "acta_pin"); $("loginMsg").innerHTML = `<div class="msg err">${e.message}</div>`; }
+}
+$("entrar").onclick = entrar;
+$("pin").addEventListener("keydown", (e) => e.key === "Enter" && entrar());
+if (sessionStorageSafe("get", "acta_pin")) { $("pin").value = sessionStorageSafe("get", "acta_pin"); entrar(); }
+
+const base = location.origin + "/";
+$("lnkA").value = base; $("lnkC").value = base + "?rol=contratista";
+$("waA").href = "https://wa.me/?text=" + encodeURIComponent("Vecino, los afectados por la obra vial estamos firmando un acta para que no abran el nuevo tramo hasta terminar el anterior. Léala y fírmela desde el celular: " + base);
+$("waC").href = "https://wa.me/?text=" + encodeURIComponent("Buen día. Le compartimos el Acta de Compromiso Comunitario firmada por los afectados de la obra vial. Por favor firme la constancia de recibido aquí: " + base + "?rol=contratista");
+document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+  const i = $(b.dataset.copy); i.select();
+  try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand("copy"); }
+  b.textContent = "Copiado"; setTimeout(() => (b.textContent = "Copiar"), 1500);
+});
+
+async function cargar() {
+  const d = await api("firmas");
+  for (const [k, v] of Object.entries(d.config)) if (F.elements[k]) F.elements[k].value = v;
+  const af = d.firmas.filter((f) => f.rol === "afectado"), co = d.firmas.find((f) => f.rol === "contratista");
+  $("contador").textContent = `${af.length} afectados firmaron · Contratista: ${co ? "firmó" : "pendiente"}`;
+  $("lockMsg").innerHTML = d.config.locked ? '<div class="msg err">Ya hay firmas: los datos quedaron bloqueados para que nadie cambie un acta ya firmada. Si de verdad necesita corregir algo, al guardar se le pedirá confirmación.</div>' : "";
+  $("tabla").innerHTML = "<tr><th>N.°</th><th>Nombre</th><th>Cédula</th><th>Establecimiento / Cargo</th><th>Dirección / Teléfono</th><th>Firma</th><th>Fecha y hora</th><th></th></tr>" +
+    d.firmas.map((f, i) => `<tr><td>${f.rol === "contratista" ? "Contratista" : af.indexOf(f) + 1}</td><td>${esc(f.nombre)}</td><td>${esc(f.cedula)}</td>
+      <td>${esc(f.rol === "contratista" ? f.cargoEmpresa : f.establecimiento)}</td><td>${esc([f.direccion, f.telefono].filter(Boolean).join(" / "))}</td>
+      <td><img src="${f.firma}" alt="firma"></td><td style="font-size:.75rem">${esc(f.creado.texto)}</td>
+      <td><button class="btn btn-rojo btn-sm" data-del="${f.id}">Quitar</button></td></tr>`).join("");
+  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm("¿Quitar esta firma del acta? Esto no se puede deshacer.")) return;
+    await api("firmas/" + b.dataset.del, { method: "DELETE" }); cargar();
+  });
+}
+$("recargar").onclick = cargar;
+
+F.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(F).entries());
+  const m = $("cfgMsg");
+  try { await api("config", { method: "POST", body: JSON.stringify(body) }); m.innerHTML = '<div class="msg ok">Datos guardados. Ya puede compartir el enlace.</div>'; cargar(); }
+  catch (ex) {
+    if (ex.data && ex.data.locked && confirm("Ya hay personas que firmaron. Si cambia los datos, el acta que firmaron ya no será la misma. ¿Guardar de todos modos?")) {
+      body.forzar = true; await api("config", { method: "POST", body: JSON.stringify(body) });
+      m.innerHTML = '<div class="msg ok">Datos actualizados.</div>'; cargar();
+    } else m.innerHTML = `<div class="msg err">${ex.message}</div>`;
+  }
+});
+</script>
+</body>
+</html>

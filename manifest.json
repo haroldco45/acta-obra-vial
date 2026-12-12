@@ -1,0 +1,12 @@
+{
+  "name": "Acta de Compromiso Comunitario - Obra Vial",
+  "short_name": "Firmar Acta",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#102a43",
+  "theme_color": "#102a43",
+  "icons": [
+    {"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

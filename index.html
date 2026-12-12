@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Firmar Acta de Compromiso Comunitario - Obra Vial</title>
+<meta name="description" content="Lea el acta de compromiso comunitario de la obra vial y fírmela desde su celular.">
+<meta property="og:title" content="Firme el Acta de Compromiso Comunitario de la Obra Vial">
+<meta property="og:description" content="Comerciantes, trabajadores y residentes afectados: lea el acta y fírmela desde su celular en un minuto.">
+<meta name="theme-color" content="#102a43">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/assets/icon-192.png">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="titulo">Acta de Compromiso Comunitario de Obra Vial</h1>
+  <p id="subtitulo">Lea el acta completa y fírmela con el dedo desde su celular.</p>
+  <span class="contador" id="contador">Cargando...</span>
+</header>
+
+<main>
+  <section class="card">
+    <div class="acta-scroll" id="acta">Cargando acta...</div>
+  </section>
+
+  <section class="card" id="formCard">
+    <h2 id="formTitulo" style="margin-top:0">Sus datos y firma</h2>
+    <form id="form" autocomplete="on" novalidate>
+      <label for="nombre">Nombre completo *</label>
+      <input type="text" id="nombre" name="name" required autocomplete="name">
+      <div class="grid2">
+        <div><label for="cedula">Cédula de ciudadanía *</label>
+          <input type="tel" id="cedula" inputmode="numeric" required></div>
+        <div class="soloAfectado"><label for="telefono">Teléfono</label>
+          <input type="tel" id="telefono" inputmode="tel" autocomplete="tel"></div>
+      </div>
+      <div class="soloAfectado">
+        <label for="establecimiento">Establecimiento / Cargo</label>
+        <input type="text" id="establecimiento" placeholder="Ej.: Tienda La Esquina - Propietario">
+        <label for="direccion">Dirección</label>
+        <input type="text" id="direccion" autocomplete="street-address">
+      </div>
+      <div class="soloContratista hidden">
+        <label for="cargoEmpresa">Cargo / Empresa *</label>
+        <input type="text" id="cargoEmpresa" placeholder="Ej.: Residente de obra - Constructora XYZ">
+      </div>
+
+      <label>Firma * <span style="font-weight:400;color:#627d98">(firme con el dedo dentro del recuadro)</span></label>
+      <div class="pad-wrap"><canvas id="pad"></canvas><div class="linea"></div><div class="hint">Firme aquí</div></div>
+      <div class="row"><button type="button" class="btn btn-sec btn-sm" id="borrar">Borrar firma</button></div>
+
+      <div class="check"><input type="checkbox" id="acepta">
+        <label for="acepta" style="margin:0;font-weight:400" id="aceptaTxt">Declaro que leí el acta completa, que mis datos son verdaderos y que firmo electrónicamente en señal de respaldo a su contenido (Ley 527 de 1999).</label></div>
+
+      <button class="btn btn-primary" id="enviar" type="submit">Firmar el acta</button>
+      <div id="msg"></div>
+    </form>
+  </section>
+
+  <section class="card hidden" id="okCard">
+    <div class="ok-box">
+      <div class="big">Su firma quedó registrada</div>
+      <p id="okTxt"></p>
+      <p style="font-size:.8rem;color:#52606d">Código de verificación de su firma:</p>
+      <code id="okHuella"></code>
+      <div class="row" style="justify-content:center;margin-top:18px">
+        <a class="btn btn-oro" id="compartir" target="_blank" rel="noopener">Invitar a otro vecino por WhatsApp</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Firma electrónica · Hecho por Vibras Positivas HM</footer>
+
+<script src="/assets/acta.js"></script>
+<script>
+const rol = new URLSearchParams(location.search).get("rol") === "contratista" ? "contratista" : "afectado";
+const $ = (id) => document.getElementById(id);
+
+if (rol === "contratista") {
+  $("titulo").textContent = "Constancia de recibido - Obra / Contratista";
+  $("subtitulo").textContent = "Lea el acta y firme la constancia de recibido.";
+  $("formTitulo").textContent = "Constancia de recibido por parte de la obra / contratista";
+  document.querySelectorAll(".soloAfectado").forEach((e) => e.classList.add("hidden"));
+  document.querySelectorAll(".soloContratista").forEach((e) => e.classList.remove("hidden"));
+  $("aceptaTxt").textContent = "Declaro que recibí copia del acta y que mis datos son verdaderos. Firmo electrónicamente como constancia de recibido (Ley 527 de 1999).";
+  $("enviar").textContent = "Firmar constancia de recibido";
+}
+
+async function cargar() {
+  try {
+    const d = await api("config");
+    $("acta").innerHTML = actaEncabezado(d.config) + actaCuerpo(d.config);
+    $("contador").textContent = d.totalAfectados === 1 ? "1 persona ya firmó" : `${d.totalAfectados} personas ya firmaron`;
+    if (rol === "contratista" && d.contratistaFirmo) {
+      $("formCard").innerHTML = '<div class="msg ok">La constancia de recibido ya fue firmada. Gracias.</div>';
+    }
+  } catch (e) {
+    $("acta").innerHTML = '<div class="msg err">No se pudo cargar el acta. Revise su conexión y recargue la página.</div>';
+  }
+}
+cargar();
+
+// ---- Pad de firma ----
+const cv = $("pad"), ctx = cv.getContext("2d");
+let dibujando = false, trazos = 0, last = null;
+function ajustar() {
+  const r = cv.getBoundingClientRect(), dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  const img = trazos ? cv.toDataURL() : null;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0b1f3a";
+  if (img) { const i = new Image(); i.onload = () => ctx.drawImage(i, 0, 0, r.width, r.height); i.src = img; }
+}
+window.addEventListener("resize", ajustar); ajustar();
+const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+cv.addEventListener("pointerdown", (e) => { dibujando = true; last = pos(e); cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.arc(last.x, last.y, 1.2, 0, 7); ctx.fillStyle = "#0b1f3a"; ctx.fill(); });
+cv.addEventListener("pointermove", (e) => {
+  if (!dibujando) return; const p = pos(e);
+  ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; trazos++;
+});
+["pointerup", "pointercancel", "pointerleave"].forEach((t) => cv.addEventListener(t, () => (dibujando = false)));
+$("borrar").onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; };
+
+function firmaRecortada() {
+  // Exporta en fondo blanco a un tamaño moderado
+  const out = document.createElement("canvas"); out.width = 600; out.height = 200;
+  const o = out.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, 600, 200);
+  o.drawImage(cv, 0, 0, 600, 200);
+  return out.toDataURL("image/png");
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("msg"); m.innerHTML = "";
+  const err = (t) => (m.innerHTML = `<div class="msg err">${t}</div>`);
+  const nombre = $("nombre").value.trim(), cedula = $("cedula").value.trim();
+  if (nombre.length < 5) return err("Escriba su nombre completo.");
+  if (cedula.replace(/\D/g, "").length < 5) return err("Escriba su número de cédula.");
+  if (rol === "contratista" && !$("cargoEmpresa").value.trim()) return err("Escriba su cargo y empresa.");
+  if (trazos < 8) return err("Haga su firma dentro del recuadro.");
+  if (!$("acepta").checked) return err("Marque la casilla de aceptación para firmar.");
+  $("enviar").disabled = true; $("enviar").textContent = "Guardando firma...";
+  try {
+    const r = await api("firmar", { method: "POST", body: JSON.stringify({
+      rol, nombre, cedula,
+      telefono: $("telefono").value, establecimiento: $("establecimiento").value,
+      direccion: $("direccion").value, cargoEmpresa: $("cargoEmpresa").value,
+      firma: firmaRecortada(), acepta: true,
+    }) });
+    $("formCard").classList.add("hidden"); $("okCard").classList.remove("hidden");
+    $("okTxt").textContent = `${nombre}, firmó el ${r.creado.texto}.`;
+    $("okHuella").textContent = r.huella;
+    const t = "Vecino, los afectados por la obra vial estamos firmando un acta para que no abran el nuevo tramo hasta terminar el anterior. Fírmela desde el celular: " + location.origin + "/";
+    $("compartir").href = "https://wa.me/?text=" + encodeURIComponent(t);
+    window.scrollTo({ top: 0, behavior: "smooth" }); cargar();
+  } catch (ex) {
+    err(ex.message);
+    $("enviar").disabled = false; $("enviar").textContent = rol === "contratista" ? "Firmar constancia de recibido" : "Firmar el acta";
+  }
+});
+</script>
+</body>
+</html>
