@@ -59,5 +59,15 @@ function sessionStorageSafe(op, k, v) {
 }
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+// En GitHub Pages no hay servidor para guardar firmas: avisar que se use Netlify.
+if (/github\.io$/.test(location.hostname)) {
+  document.addEventListener("DOMContentLoaded", () => {
+    const d = document.createElement("div");
+    d.style.cssText = "background:#c53030;color:#fff;padding:14px;text-align:center;font:600 15px system-ui";
+    d.textContent = "Esta app no funciona en GitHub Pages porque necesita el servidor de Netlify para guardar las firmas. Ábrala desde su enlace de Netlify.";
+    document.body.prepend(d);
+  });
 }
